@@ -1,0 +1,9 @@
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+python-dotenv==1.2.4
+httpx==0.29.0
+groq==1.7.0
+rank-bm25==0.2.2
+pymupdf==2.3
+pytest==9.2.0

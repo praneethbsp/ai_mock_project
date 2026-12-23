@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vendor SLA &amp; Security Incident Copilot</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800">
+  <main class="max-w-6xl mx-auto px-6 py-8 space-y-6">
+    <header class="flex items-center justify-between">
+      <h1 class="text-2xl font-semibold">Vendor SLA &amp; Security Incident Copilot</h1>
+      <span id="health-status" class="text-sm text-slate-500">checking…</span>
+    </header>
+
+    <!-- TODO(D): Chart.js SLA breach overview (GET /api/overview) -->
+    <section id="overview" class="bg-white rounded-lg shadow p-6"><h2 class="font-medium">SLA Overview</h2></section>
+
+    <!-- TODO(D): Flagged tickets table (GET /api/flagged) -->
+    <section id="flagged" class="bg-white rounded-lg shadow p-6"><h2 class="font-medium">Flagged for Review</h2></section>
+
+    <!-- TODO(D): Policy Q&A with citations + trace (POST /api/ask) -->
+    <section id="ask" class="bg-white rounded-lg shadow p-6"><h2 class="font-medium">Ask the Policies</h2></section>
+
+    <!-- TODO(D): Escalation draft -> approve/reject (POST /api/escalations/draft, /confirm; GET /api/escalations) -->
+    <section id="escalations" class="bg-white rounded-lg shadow p-6"><h2 class="font-medium">Escalations</h2></section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
