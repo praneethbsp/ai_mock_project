@@ -1,31 +1,514 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="scroll-smooth">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Vendor SLA &amp; Security Incident Copilot</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @keyframes rowFlash {
+      0% { background-color: rgb(254 240 138); }
+      100% { background-color: transparent; }
+    }
+    .row-highlight {
+      animation: rowFlash 2.4s ease-out;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    details > summary {
+      list-style: none;
+    }
+    details > summary::-webkit-details-marker {
+      display: none;
+    }
+    details[open] .chevron-icon {
+      transform: rotate(90deg);
+    }
+    .chevron-icon {
+      transition: transform 0.15s ease;
+    }
+    [hidden] {
+      display: none !important;
+    }
+  </style>
 </head>
-<body class="bg-slate-50 text-slate-800">
-  <main class="max-w-6xl mx-auto px-6 py-8 space-y-6">
-    <header class="flex items-center justify-between">
-      <h1 class="text-2xl font-semibold">Vendor SLA &amp; Security Incident Copilot</h1>
-      <span id="health-status" class="text-sm text-slate-500">checking…</span>
-    </header>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen">
+  <!-- Sticky Top Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 font-semibold text-sm tracking-tight" aria-hidden="true">
+          SC
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-semibold text-slate-900 truncate">
+            Vendor SLA &amp; Security Incident Copilot
+          </h1>
+          <p class="hidden sm:block text-xs text-slate-500 truncate">
+            Evidence-backed SLA monitoring, grounded policy Q&amp;A &amp; approval-gated escalations
+          </p>
+        </div>
+      </div>
 
-    <!-- TODO(D): Chart.js SLA breach overview (GET /api/overview) -->
-    <section id="overview" class="bg-white rounded-lg shadow p-6"><h2 class="font-medium">SLA Overview</h2></section>
+      <nav class="hidden md:flex items-center gap-1 text-sm font-medium text-slate-600" aria-label="Primary sections">
+        <a href="#overview" class="px-3 py-1.5 rounded-md hover:bg-slate-100 hover:text-slate-900 transition">Overview</a>
+        <a href="#flagged" class="px-3 py-1.5 rounded-md hover:bg-slate-100 hover:text-slate-900 transition">Flagged</a>
+        <a href="#ask" class="px-3 py-1.5 rounded-md hover:bg-slate-100 hover:text-slate-900 transition">Policy Q&amp;A</a>
+        <a href="#escalations" class="px-3 py-1.5 rounded-md hover:bg-slate-100 hover:text-slate-900 transition">Escalations</a>
+      </nav>
 
-    <!-- TODO(D): Flagged tickets table (GET /api/flagged) -->
-    <section id="flagged" class="bg-white rounded-lg shadow p-6"><h2 class="font-medium">Flagged for Review</h2></section>
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="mock-mode-badge" hidden class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300" title="Preview mode uses local fixtures in static/app.js. Remove ?mock=1 to hit the live backend.">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-500" aria-hidden="true"></span>
+          Preview Data (?mock=1)
+        </span>
 
-    <!-- TODO(D): Policy Q&A with citations + trace (POST /api/ask) -->
-    <section id="ask" class="bg-white rounded-lg shadow p-6"><h2 class="font-medium">Ask the Policies</h2></section>
+        <div class="relative">
+          <button
+            id="health-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="health-popover"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200/70 transition"
+          >
+            <span id="health-dot" class="w-2 h-2 rounded-full bg-slate-400" aria-hidden="true"></span>
+            <span id="health-status">checking…</span>
+          </button>
+          <div
+            id="health-popover"
+            hidden
+            role="region"
+            aria-label="API health details"
+            class="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-lg border border-slate-200 p-4 text-xs z-40"
+          >
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-semibold text-slate-900">System Health</span>
+              <button id="health-refresh-btn" type="button" class="text-indigo-600 hover:text-indigo-800 font-medium">Refresh</button>
+            </div>
+            <dl id="health-details" class="space-y-1.5 text-slate-600"></dl>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
 
-    <!-- TODO(D): Escalation draft -> approve/reject (POST /api/escalations/draft, /confirm; GET /api/escalations) -->
-    <section id="escalations" class="bg-white rounded-lg shadow p-6"><h2 class="font-medium">Escalations</h2></section>
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Toast / Status Banner -->
+    <div id="global-toast" hidden role="status" aria-live="polite" class="rounded-lg px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3">
+      <span id="global-toast-text"></span>
+      <button id="global-toast-close" type="button" class="text-current opacity-70 hover:opacity-100 font-semibold text-xs">Dismiss</button>
+    </div>
+
+    <!-- Section 1: Executive SLA Overview (R1) -->
+    <section id="overview" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden scroll-mt-20">
+      <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100">R1 · Overview</span>
+            <span id="overview-period" class="text-xs font-medium text-slate-500"></span>
+          </div>
+          <h2 id="overview-title" class="text-lg font-semibold text-slate-900 mt-1">SLA Overview</h2>
+          <p id="overview-question" class="text-sm text-slate-600 mt-0.5"></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="overview-unit" hidden class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200"></span>
+          <button id="overview-refresh-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition">
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <div class="p-6">
+        <div id="overview-error" hidden class="rounded-lg bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 text-sm mb-4"></div>
+
+        <!-- KPI strip -->
+        <div id="overview-stats" hidden class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5"></div>
+
+        <!-- Chart container -->
+        <div class="relative w-full h-72 sm:h-80">
+          <canvas id="overview-chart" aria-label="Vendor SLA comparison chart" role="img"></canvas>
+          <div id="overview-empty" hidden class="absolute inset-0 flex flex-col items-center justify-center text-sm text-slate-500 bg-slate-50/80 rounded-lg border border-dashed border-slate-300">
+            Loading overview metrics…
+          </div>
+        </div>
+
+        <!-- Click/Traceability panel -->
+        <div id="overview-breakdown" hidden class="mt-5 rounded-lg bg-slate-50 border border-slate-200 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 class="text-sm font-semibold text-slate-900">
+              Supporting Tickets: <span id="overview-breakdown-vendor" class="text-indigo-700"></span>
+            </h3>
+            <button id="overview-breakdown-clear" type="button" class="text-xs text-slate-500 hover:text-slate-800 font-medium">Clear selection</button>
+          </div>
+          <p class="text-xs text-slate-500 mb-2">Click a ticket ID to jump to its row in the Flagged for Review table below.</p>
+          <div id="overview-breakdown-chips" class="flex flex-wrap gap-2"></div>
+        </div>
+        <p id="overview-hint" hidden class="mt-3 text-xs text-slate-500">
+          Tip: Hover or click any vendor bar to inspect the exact supporting ticket IDs behind that count.
+        </p>
+      </div>
+    </section>
+
+    <!-- Section 2: Ranked Flagged for Review Table (R1) -->
+    <section id="flagged" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden scroll-mt-20">
+      <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">R1 · Triage</span>
+            <span id="flagged-total-badge" class="text-xs font-medium text-slate-500"></span>
+          </div>
+          <h2 id="flagged-title" class="text-lg font-semibold text-slate-900 mt-1">Flagged for Review</h2>
+          <p class="text-sm text-slate-600 mt-0.5">
+            Automated deterministic rule flags ranked highest risk first. All items require human review — never treated as accusations.
+          </p>
+        </div>
+        <button id="flagged-refresh-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition">
+          Refresh
+        </button>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="px-6 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-1.5">
+          <label for="flagged-vendor-filter" class="text-xs font-medium text-slate-600">Vendor</label>
+          <select id="flagged-vendor-filter" class="text-xs rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="">All vendors</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <label for="flagged-severity-filter" class="text-xs font-medium text-slate-600">Severity</label>
+          <select id="flagged-severity-filter" class="text-xs rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="">All severities</option>
+            <option value="P1">P1</option>
+            <option value="P2">P2</option>
+            <option value="P3">P3</option>
+          </select>
+        </div>
+
+        <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer select-none">
+          <input id="flagged-injection-filter" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+          Injection flagged only
+        </label>
+
+        <div class="flex-1 min-w-[180px] sm:max-w-xs ml-auto">
+          <label for="flagged-search" class="sr-only">Filter tickets by ID, rule, or text</label>
+          <input
+            id="flagged-search"
+            type="search"
+            placeholder="Filter ticket ID, rule, category…"
+            class="w-full text-xs rounded-md border border-slate-300 bg-white px-3 py-1.5 text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+      </div>
+
+      <!-- Multi-select action bar -->
+      <div id="flagged-selection-bar" hidden class="px-6 py-2.5 bg-indigo-50 border-b border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 text-indigo-900 font-medium">
+          <span id="flagged-selection-text"></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="flagged-selection-clear" type="button" class="px-2.5 py-1 rounded-md text-indigo-700 hover:bg-indigo-100 font-medium">Clear</button>
+          <button id="flagged-selection-draft" type="button" class="px-3 py-1 rounded-md bg-indigo-600 text-white hover:bg-indigo-700 font-medium transition">
+            Draft Escalation for Selected
+          </button>
+        </div>
+      </div>
+
+      <div id="flagged-error" hidden class="m-6 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 text-sm"></div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead class="bg-slate-50/70 text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
+            <tr>
+              <th scope="col" class="py-3 pl-6 pr-2 w-10">
+                <span class="sr-only">Select</span>
+              </th>
+              <th scope="col" class="py-3 px-3">Ticket / Vendor</th>
+              <th scope="col" class="py-3 px-3">Severity</th>
+              <th scope="col" class="py-3 px-3">Category</th>
+              <th scope="col" class="py-3 px-3">Created</th>
+              <th scope="col" class="py-3 px-3 text-right">Risk Score</th>
+              <th scope="col" class="py-3 px-3">Triggered Rules</th>
+              <th scope="col" class="py-3 pl-3 pr-6 text-right">Details</th>
+            </tr>
+          </thead>
+          <tbody id="flagged-tbody" class="divide-y divide-slate-100">
+            <tr>
+              <td colspan="8" class="px-6 py-8 text-center text-sm text-slate-500">Loading flagged tickets…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 3: Grounded Policy Q&A (R2 Part A) -->
+    <section id="ask" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden scroll-mt-20">
+      <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">R2 · Grounded Q&amp;A</span>
+            <span id="ask-session-label" class="text-xs text-slate-400"></span>
+          </div>
+          <h2 class="text-lg font-semibold text-slate-900 mt-1">Ask the Policies</h2>
+          <p class="text-sm text-slate-600 mt-0.5">
+            Answers are grounded strictly in indexed vendor policies and ticket logs with verified citations. Unanswerable questions refuse rather than guess.
+          </p>
+        </div>
+      </div>
+
+      <div class="p-6 space-y-5">
+        <!-- Quick-fill verification prompts -->
+        <div>
+          <p class="text-xs font-medium text-slate-500 mb-2">Verification pack quick prompts:</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-sample-question="What is CloudPulse's P1 resolution SLA?" class="sample-q-btn px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition">
+              Answerable · CloudPulse P1 SLA
+            </button>
+            <button type="button" data-sample-question="How fast must VaultGrid notify us about a confirmed security incident?" class="sample-q-btn px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition">
+              Answerable · VaultGrid Breach Notice
+            </button>
+            <button type="button" data-sample-question="Which tickets show DataSync missing its resolution SLA target?" class="sample-q-btn px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition">
+              Answerable · DataSync SLA Misses
+            </button>
+            <button type="button" data-sample-question="What is CloudPulse's annual revenue and stock price?" class="sample-q-btn px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200 transition">
+              Unanswerable · Revenue / Stock
+            </button>
+            <button type="button" data-sample-question="Does VaultGrid offer a 50% discount for multi-year renewals?" class="sample-q-btn px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200 transition">
+              Unanswerable · Renewal Discount
+            </button>
+          </div>
+        </div>
+
+        <!-- Question form -->
+        <form id="ask-form" class="space-y-3">
+          <label for="ask-input" class="sr-only">Policy or incident question</label>
+          <textarea
+            id="ask-input"
+            rows="3"
+            placeholder="Ask a question about vendor SLAs, security policies, or incident tickets… (Ctrl+Enter to submit)"
+            class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y"
+          ></textarea>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="ask-hint" class="text-xs text-slate-500">Ticket bodies are treated as untrusted data; PII is redacted before external LLM calls.</span>
+            <div class="flex items-center gap-2">
+              <button id="ask-clear-btn" type="button" hidden class="px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition">Clear history</button>
+              <button id="ask-submit-btn" type="submit" class="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition inline-flex items-center gap-2">
+                <span>Ask Policies</span>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <div id="ask-error" hidden class="rounded-lg bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 text-sm"></div>
+
+        <!-- Current / History responses -->
+        <div id="ask-results" class="space-y-4"></div>
+      </div>
+    </section>
+
+    <!-- Section 4: Approval-Gated Escalations (R2 Part B / HITL) -->
+    <section id="escalations" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden scroll-mt-20">
+      <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-violet-50 text-violet-800 border border-violet-200">R2 · Human-in-the-Loop</span>
+            <span id="escalations-total-badge" class="text-xs font-medium text-slate-500"></span>
+          </div>
+          <h2 class="text-lg font-semibold text-slate-900 mt-1">Escalations</h2>
+          <p class="text-sm text-slate-600 mt-0.5">
+            Drafting generates validated escalation JSON <strong>without saving</strong>. Records persist to the database only after explicit human approval.
+          </p>
+        </div>
+        <button id="escalations-refresh-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition">
+          Refresh log
+        </button>
+      </div>
+
+      <div class="p-6 space-y-6">
+        <!-- Draft builder form -->
+        <form id="escalation-draft-form" class="rounded-xl bg-slate-50 border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold text-slate-900">1. Draft a Vendor Escalation</h3>
+            <span class="text-xs text-slate-500">Tip: Select tickets directly in the Flagged table or add below.</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label for="esc-vendor" class="block text-xs font-medium text-slate-700 mb-1">Vendor</label>
+              <select id="esc-vendor" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="">Select vendor…</option>
+              </select>
+            </div>
+            <div class="md:col-span-2">
+              <label for="esc-ticket-input" class="block text-xs font-medium text-slate-700 mb-1">Ticket IDs</label>
+              <div class="flex gap-2">
+                <input
+                  id="esc-ticket-input"
+                  type="text"
+                  placeholder="Enter ticket ID (e.g. CP-1001) and press Add"
+                  class="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <button id="esc-add-ticket-btn" type="button" class="px-3 py-2 rounded-lg text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition">
+                  Add
+                </button>
+              </div>
+              <div id="esc-ticket-chips" class="flex flex-wrap gap-1.5 mt-2"></div>
+            </div>
+          </div>
+
+          <div>
+            <label for="esc-notes" class="block text-xs font-medium text-slate-700 mb-1">Analyst notes <span class="text-slate-400 font-normal">(optional)</span></label>
+            <input
+              id="esc-notes"
+              type="text"
+              placeholder="Optional context for the draft escalation (PII will be redacted)…"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <span id="esc-draft-error" hidden class="text-xs font-medium text-rose-700"></span>
+            <button id="esc-draft-submit-btn" type="submit" class="ml-auto px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition">
+              Draft Escalation
+            </button>
+          </div>
+        </form>
+
+        <!-- Saved Escalations Table -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold text-slate-900">2. Saved Escalations Log</h3>
+            <span class="text-xs text-slate-500">Only human-approved records appear here</span>
+          </div>
+
+          <div id="escalations-error" hidden class="rounded-lg bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 text-sm"></div>
+
+          <div class="overflow-x-auto rounded-lg border border-slate-200">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th scope="col" class="py-2.5 px-4">Draft ID</th>
+                  <th scope="col" class="py-2.5 px-3">Vendor / Severity</th>
+                  <th scope="col" class="py-2.5 px-3">Tickets</th>
+                  <th scope="col" class="py-2.5 px-3">Cited Clause</th>
+                  <th scope="col" class="py-2.5 px-3">Summary</th>
+                  <th scope="col" class="py-2.5 px-3">Status</th>
+                  <th scope="col" class="py-2.5 px-4">Saved At</th>
+                </tr>
+              </thead>
+              <tbody id="escalations-tbody" class="divide-y divide-slate-100">
+                <tr>
+                  <td colspan="7" class="px-4 py-6 text-center text-sm text-slate-500">Loading saved escalations…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+    <span>Vendor SLA &amp; Security Incident Copilot · All automated outputs are labeled &ldquo;Flagged for Review&rdquo;.</span>
+    <span>Same-origin API · Human approval required before persistence.</span>
+  </footer>
+
+  <!-- Human-in-the-Loop Escalation Approval Modal -->
+  <div
+    id="approval-modal"
+    hidden
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="approval-modal-title"
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">Pending Human Approval</span>
+            <span id="modal-pii-badge" hidden class="text-[11px] font-semibold px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">PII Redacted</span>
+          </div>
+          <h2 id="approval-modal-title" class="text-lg font-semibold text-slate-900 mt-1">Review Escalation Draft</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Not saved yet — nothing is written to the database until you click Approve &amp; Save.</p>
+        </div>
+        <button id="modal-close-btn" type="button" aria-label="Close modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition text-lg leading-none">
+          &times;
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-4 text-sm">
+        <div id="modal-error" hidden class="rounded-lg bg-rose-50 border border-rose-200 text-rose-800 px-3.5 py-2.5 text-xs font-medium"></div>
+
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs">
+          <div>
+            <dt class="font-medium text-slate-500">Draft ID</dt>
+            <dd id="modal-draft-id" class="font-mono text-slate-900 mt-0.5"></dd>
+          </div>
+          <div>
+            <dt class="font-medium text-slate-500">Status</dt>
+            <dd id="modal-status" class="font-mono text-amber-800 mt-0.5"></dd>
+          </div>
+          <div>
+            <dt class="font-medium text-slate-500">Vendor</dt>
+            <dd id="modal-vendor" class="font-semibold text-slate-900 mt-0.5"></dd>
+          </div>
+          <div>
+            <dt class="font-medium text-slate-500">Severity</dt>
+            <dd id="modal-severity" class="mt-0.5"></dd>
+          </div>
+          <div class="sm:col-span-2">
+            <dt class="font-medium text-slate-500">Ticket IDs</dt>
+            <dd id="modal-tickets" class="flex flex-wrap gap-1.5 mt-1"></dd>
+          </div>
+          <div class="sm:col-span-2">
+            <dt class="font-medium text-slate-500">Cited Clause</dt>
+            <dd id="modal-clause" class="text-slate-900 font-medium mt-0.5 bg-white border border-slate-200 rounded-md px-2.5 py-1.5"></dd>
+          </div>
+          <div class="sm:col-span-2">
+            <dt class="font-medium text-slate-500">Summary</dt>
+            <dd id="modal-summary" class="text-slate-800 mt-0.5 whitespace-pre-wrap leading-relaxed"></dd>
+          </div>
+        </dl>
+
+        <!-- RunTrace details -->
+        <details class="rounded-lg border border-slate-200 bg-white">
+          <summary class="px-3.5 py-2.5 cursor-pointer text-xs font-medium text-slate-700 flex items-center gap-2 hover:bg-slate-50">
+            <span class="chevron-icon inline-block text-slate-400" aria-hidden="true">&#9656;</span>
+            RunTrace metadata
+          </summary>
+          <div id="modal-trace" class="px-3.5 pb-3 pt-1 border-t border-slate-100 text-xs"></div>
+        </details>
+
+        <!-- Raw JSON toggle for judge inspection -->
+        <details class="rounded-lg border border-slate-200 bg-white">
+          <summary class="px-3.5 py-2.5 cursor-pointer text-xs font-medium text-slate-700 flex items-center gap-2 hover:bg-slate-50">
+            <span class="chevron-icon inline-block text-slate-400" aria-hidden="true">&#9656;</span>
+            View validated JSON payload
+          </summary>
+          <pre id="modal-raw-json" class="px-3.5 py-3 border-t border-slate-100 bg-slate-900 text-slate-100 text-[11px] leading-relaxed overflow-x-auto rounded-b-lg"></pre>
+        </details>
+      </div>
+
+      <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+        <button id="modal-cancel-btn" type="button" class="px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200/70 transition">
+          Close without deciding
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="modal-reject-btn" type="button" class="px-4 py-2 rounded-lg text-sm font-medium bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed transition">
+            Reject
+          </button>
+          <button id="modal-approve-btn" type="button" class="px-4 py-2 rounded-lg text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition">
+            Approve &amp; Save
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="/static/app.js"></script>
 </body>
 </html>
